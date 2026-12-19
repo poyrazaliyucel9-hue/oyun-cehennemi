@@ -1,0 +1,986 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Oyun Kutusu - Online</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; user-select:none; }
+  html,body { width:100%; height:100%; overflow:hidden; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; background:#0d0d1a; color:#fff; }
+  #game { position:relative; width:100%; height:100%; touch-action:none; }
+  canvas { display:block; width:100%; height:100%; }
+
+  /* Oda kurulduğunda üstte görünen oyuncu şeridi */
+  #roomBar {
+    position:fixed; top:10px; left:10px; right:165px; z-index:30;
+    display:flex; align-items:center; gap:6px; flex-wrap:wrap;
+    background:rgba(14,15,32,0.86); border:1px solid rgba(255,255,255,0.16);
+    border-radius:14px; padding:6px 10px; backdrop-filter:blur(8px);
+    box-shadow:0 6px 20px rgba(0,0,0,0.35);
+  }
+  #roomBar .rmeta {
+    font-size:11px; font-weight:800; color:#ffd43b;
+    padding-right:6px; border-right:1px solid rgba(255,255,255,0.14);
+    white-space:nowrap;
+  }
+  #roomBar .rlist { display:flex; align-items:center; gap:5px; flex-wrap:wrap; }
+  .rchip {
+    display:inline-flex; align-items:center; gap:5px;
+    padding:3px 9px; border-radius:999px; font-size:11px; font-weight:800;
+    background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.14);
+    color:#fff; white-space:nowrap;
+  }
+  .rchip .dot { width:8px; height:8px; border-radius:50%; flex-shrink:0; }
+
+  #hud { position:absolute; top:0; left:0; right:0; display:flex; justify-content:space-around; padding:8px 50px 8px 6px; pointer-events:none; flex-wrap:wrap; gap:4px; z-index:5; }
+  .pcard { background:rgba(0,0,0,0.55); border-radius:12px; padding:5px 10px; text-align:center; min-width:58px; border:2px solid transparent; backdrop-filter:blur(4px); }
+  .pcard .name { font-size:10px; font-weight:700; }
+  .pcard .score { font-size:17px; font-weight:800; color:#fff; }
+
+  #overlay { position:absolute; inset:0; background:radial-gradient(circle at top,#1c193b 0%,#0b0b18 75%); display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:54px 18px 18px; z-index:10; overflow-y:auto; }
+  #overlay h1 { color:#fff; font-size:24px; margin-bottom:8px; text-shadow:0 4px 18px rgba(77,171,247,0.25); }
+  #overlay p { color:#a6b0cc; font-size:13px; margin-bottom:12px; line-height:1.5; }
+  input { padding:11px 14px; border-radius:12px; border:2px solid #33395a; background:#17182f; color:#fff; font-size:15px; margin-bottom:8px; width:220px; text-align:center; outline:none; user-select:text; }
+  input:focus { border-color:#4dabf7; box-shadow:0 0 0 3px rgba(77,171,247,0.2); }
+  .btn { padding:11px 22px; border-radius:14px; border:none; font-size:14px; font-weight:800; color:#fff; cursor:pointer; margin:4px; transition:transform .12s, box-shadow .15s; }
+  .btn:active { transform:scale(0.95); }
+  .btn.primary { background:linear-gradient(135deg,#ff6b6b,#ffa94d); box-shadow:0 6px 18px rgba(255,107,107,0.3); }
+  .btn.green { background:linear-gradient(135deg,#51cf66,#20c997); box-shadow:0 6px 18px rgba(32,201,151,0.28); }
+  .btn.blue { background:linear-gradient(135deg,#4dabf7,#5c7cfa); box-shadow:0 6px 18px rgba(77,171,247,0.3); }
+  .btn.purple { background:linear-gradient(135deg,#da77f2,#845ef7); box-shadow:0 6px 18px rgba(132,94,247,0.3); }
+  .btn.dark { background:#33384a; }
+  .row { display:flex; gap:8px; justify-content:center; flex-wrap:wrap; align-items:center; }
+
+  .gameGrid { display:flex; flex-wrap:wrap; gap:10px; justify-content:center; max-width:460px; margin:10px 0; }
+  .gameCard {
+    background:#17172b; border:2px solid #2b2b4a; border-radius:16px; padding:12px 14px;
+    width:138px; cursor:pointer; transition:all .15s; text-align:center;
+  }
+  .gameCard:hover { border-color:#4dabf7; transform:translateY(-2px); }
+  .gameCard.selected { border-color:#51cf66; background:#182b26; box-shadow:0 0 14px rgba(81,207,102,0.3); }
+  .gameCard .ico { font-size:28px; margin-bottom:4px; }
+  .gameCard .title { font-size:13px; font-weight:800; color:#fff; }
+  .gameCard .desc { font-size:10px; color:#9aa; margin-top:3px; line-height:1.3; }
+
+  .targetBoxes { display:flex; gap:12px; justify-content:center; flex-wrap:wrap; margin:12px 0; }
+  .targetBox {
+    width:132px; padding:16px 12px; border-radius:18px; border:2px solid rgba(255,255,255,0.16);
+    cursor:pointer; transition:all .15s; text-align:center; color:#fff; font-weight:900;
+  }
+  .targetBox:hover { transform:translateY(-3px) scale(1.02); }
+  .targetBox:active { transform:scale(0.96); }
+  .targetBox.t200 { background:linear-gradient(145deg,#ff6b6b,#f08c00); box-shadow:0 8px 22px rgba(255,107,107,0.32); }
+  .targetBox.t500 { background:linear-gradient(145deg,#da77f2,#7048e8); box-shadow:0 8px 22px rgba(132,94,247,0.34); }
+  .targetBox .num { font-size:28px; letter-spacing:1px; }
+  .targetBox .sub { font-size:11px; opacity:0.9; margin-top:4px; font-weight:700; }
+
+  .colorSection { margin:8px 0 12px; }
+  .colorLabel { font-size:12px; color:#c5cee8; margin-bottom:8px; font-weight:700; }
+  .colorRow { display:flex; gap:10px; justify-content:center; flex-wrap:wrap; }
+  .colorSwatch {
+    width:38px; height:38px; border-radius:50%; border:3px solid rgba(255,255,255,0.28);
+    cursor:pointer; transition:transform .15s, box-shadow .15s, border-color .15s; position:relative;
+  }
+  .colorSwatch:hover { transform:scale(1.1); }
+  .colorSwatch.active {
+    transform:scale(1.18); border-color:#fff;
+    box-shadow:0 0 0 3px rgba(255,255,255,0.22), 0 0 18px currentColor;
+  }
+  .colorSwatch.taken { opacity:0.32; cursor:not-allowed; transform:scale(0.92); }
+
+  #codeDisplay { font-size:36px; font-weight:900; color:#ffd43b; letter-spacing:6px; margin:8px 0; text-shadow:0 0 20px rgba(255,212,59,0.35); }
+  #status { color:#9aa; font-size:13px; margin:6px 0; min-height:20px; }
+  .hidden { display:none !important; }
+
+  #topRight { position:absolute; top:10px; right:10px; z-index:35; display:flex; gap:6px; align-items:center; }
+  #mpBtn {
+    padding:9px 14px; border-radius:12px; border:none;
+    background:linear-gradient(135deg,#4dabf7,#5c7cfa);
+    color:#fff; font-size:12px; font-weight:900; letter-spacing:0.6px;
+    cursor:pointer; box-shadow:0 4px 14px rgba(77,171,247,0.4);
+  }
+  #muteBtn {
+    width:36px; height:36px; border-radius:12px; border:none;
+    background:rgba(255,255,255,0.12); color:#fff; font-size:16px;
+    cursor:pointer; display:flex; align-items:center; justify-content:center;
+  }
+
+  #chatWrap {
+    position:absolute; bottom:10px; left:10px; z-index:25;
+    width:240px; max-width:65vw; display:flex; flex-direction:column;
+  }
+  #chatToggle {
+    align-self:flex-start; background:rgba(20,20,40,0.85); color:#fff;
+    border:1px solid rgba(255,255,255,0.2); border-radius:12px;
+    padding:6px 12px; font-size:12px; font-weight:700; cursor:pointer;
+    backdrop-filter:blur(6px);
+  }
+  #chatBox {
+    margin-top:6px; background:rgba(15,15,32,0.92);
+    border:1px solid rgba(255,255,255,0.18); border-radius:14px;
+    display:flex; flex-direction:column; height:170px; overflow:hidden;
+    backdrop-filter:blur(8px);
+  }
+  #chatMsgs {
+    flex:1; padding:8px; overflow-y:auto; font-size:12px;
+    display:flex; flex-direction:column; gap:4px; text-align:left; user-select:text;
+  }
+  .cmsg { line-height:1.3; word-break:break-word; }
+  .cmsg b { margin-right:4px; }
+  #chatForm { display:flex; border-top:1px solid rgba(255,255,255,0.12); }
+  #chatInput {
+    flex:1; width:auto; margin:0; border:none; border-radius:0;
+    background:transparent; color:#fff; font-size:12px; padding:8px 10px; text-align:left;
+  }
+  #chatSend {
+    background:#4dabf7; border:none; color:#fff; font-weight:800;
+    padding:0 12px; font-size:12px; cursor:pointer;
+  }
+  .unreadDot {
+    display:inline-block; width:8px; height:8px; background:#ff6b6b;
+    border-radius:50%; margin-left:5px; vertical-align:middle;
+  }
+</style>
+</head>
+<body>
+<div id="game">
+  <canvas id="cv"></canvas>
+  <div id="hud"></div>
+
+  <!-- Oda kurulduğunda yukarıda görünen oyuncu isimleri -->
+  <div id="roomBar" class="hidden">
+    <div class="rmeta" id="roomMeta">ODA</div>
+    <div class="rlist" id="roomList"></div>
+  </div>
+
+  <div id="topRight">
+    <button id="muteBtn" title="Sesi Aç/Kapat">🔊</button>
+    <button id="mpBtn">🌐 MULTIPLAYER</button>
+  </div>
+
+  <div id="chatWrap" class="hidden">
+    <button id="chatToggle">💬 Sohbet <span id="unreadDot" class="unreadDot hidden"></span></button>
+    <div id="chatBox" class="hidden">
+      <div id="chatMsgs"></div>
+      <div id="chatForm">
+        <input id="chatInput" placeholder="Mesaj yaz..." maxlength="80" autocomplete="off">
+        <button id="chatSend">Gönder</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="overlay">
+    <div id="menu">
+      <h1>🎮 OYUN KUTUSU</h1>
+      <p>Tek başına oyna ya da sağ üstten<br><b>MULTIPLAYER</b> ile arkadaşlarını çağır!</p>
+
+      <div class="colorSection">
+        <div class="colorLabel">Topunun Rengi:</div>
+        <div class="colorRow" id="localColorRow"></div>
+      </div>
+
+      <div style="font-size:12px; color:#bbb; margin-bottom:4px;">Oyun Seç:</div>
+      <div class="gameGrid" id="localGameGrid">
+        <div class="gameCard selected" data-mode="orbs">
+          <div class="ico">🎯</div>
+          <div class="title">Top Kapmaca</div>
+          <div class="desc">Topları topla, altınlar +20!</div>
+        </div>
+        <div class="gameCard" data-mode="reflex">
+          <div class="ico">⚡</div>
+          <div class="title">Refleks Yarışı</div>
+          <div class="desc">Çıkan hedefe ilk sen dokun!</div>
+        </div>
+        <div class="gameCard" data-mode="bomb">
+          <div class="ico">💣</div>
+          <div class="title">Bomba Kaçış</div>
+          <div class="desc">Bombalardan kaç, yıldız kap!</div>
+        </div>
+      </div>
+
+      <div class="row" style="margin-top:8px;">
+        <button class="btn primary" id="start200">200 PUAN</button>
+        <button class="btn purple" id="start500">500 PUAN</button>
+      </div>
+    </div>
+
+    <div id="mpConfirm" class="hidden">
+      <h1>🌐 MULTIPLAYER</h1>
+      <p>Arkadaşlarınla aynı odada oynayıp<br>sohbet etmek istiyor musun?</p>
+      <div class="row">
+        <button class="btn primary" id="confirmYes">DEVAM ET</button>
+        <button class="btn dark" id="confirmNo">VAZGEÇ</button>
+      </div>
+    </div>
+
+    <div id="mpMenu" class="hidden">
+      <h1>🌐 MULTIPLAYER</h1>
+      <p>Adını ve top rengini seç, oda kur veya katıl.</p>
+      <input id="nameInput" placeholder="Adın" maxlength="12">
+
+      <div class="colorSection">
+        <div class="colorLabel">Top Rengi Seç:</div>
+        <div class="colorRow" id="mpColorRow"></div>
+      </div>
+
+      <div class="row">
+        <button class="btn primary" id="createBtn">ODA OLUŞTUR</button>
+      </div>
+      <div class="row" style="margin-top:8px;">
+        <input id="joinCode" placeholder="Oda Kodu" maxlength="4" style="text-transform:uppercase; width:140px; margin:0;">
+        <button class="btn blue" id="joinBtn">KATIL</button>
+      </div>
+      <div class="row" style="margin-top:10px;">
+        <button class="btn dark" id="mpBack">← GERİ</button>
+      </div>
+    </div>
+
+    <div id="targetPicker" class="hidden">
+      <h1>🎯 HEDEF PUAN</h1>
+      <p>Bu odada kaç puanlık maç olsun?</p>
+      <div class="targetBoxes">
+        <div class="targetBox t200" id="pick200">
+          <div class="num">200'LÜK</div>
+          <div class="sub">Hızlı kapışma</div>
+        </div>
+        <div class="targetBox t500" id="pick500">
+          <div class="num">500'LÜK</div>
+          <div class="sub">Uzun yarış</div>
+        </div>
+      </div>
+      <div class="row" style="margin-top:10px;">
+        <button class="btn dark" id="targetCancel">İPTAL</button>
+      </div>
+    </div>
+
+    <div id="lobby" class="hidden">
+      <h1>Oda Kodu</h1>
+      <div id="codeDisplay"></div>
+      <div id="status"></div>
+
+      <div class="colorSection">
+        <div class="colorLabel">Odadaki Top Rengin:</div>
+        <div class="colorRow" id="lobbyColorRow"></div>
+      </div>
+
+      <div id="hostModePicker" class="gameGrid" style="margin:6px 0;">
+        <div class="gameCard selected" data-mode="orbs">
+          <div class="ico">🎯</div>
+          <div class="title">Top Kapmaca</div>
+        </div>
+        <div class="gameCard" data-mode="reflex">
+          <div class="ico">⚡</div>
+          <div class="title">Refleks</div>
+        </div>
+        <div class="gameCard" data-mode="bomb">
+          <div class="ico">💣</div>
+          <div class="title">Bomba Kaçış</div>
+        </div>
+      </div>
+
+      <div class="row">
+        <button class="btn green" id="startBtn">OYUNU BAŞLAT</button>
+      </div>
+      <p id="lobbyPlayers" style="color:#9aa; font-size:13px; margin-top:8px;"></p>
+      <div class="row" style="margin-top:6px;">
+        <button class="btn dark" id="lobbyBack">← ÇIK</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
+<script>
+// ---------- Ses Motoru (Web Audio API) ----------
+let audioCtx = null;
+let muted = false;
+function initAudio() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+}
+function playTone(freq, dur, type='sine', vol=0.12, slide=0) {
+  if (muted) return;
+  try {
+    initAudio();
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+    if (slide) osc.frequency.exponentialRampToValueAtTime(Math.max(40, freq + slide), audioCtx.currentTime + dur);
+    gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+    osc.connect(gain); gain.connect(audioCtx.destination);
+    osc.start(); osc.stop(audioCtx.currentTime + dur);
+  } catch(e){}
+}
+const sfx = {
+  click: () => playTone(520, 0.06, 'sine', 0.08),
+  orb: () => playTone(600, 0.1, 'triangle', 0.12, 260),
+  gold: () => { playTone(780, 0.09, 'sine', 0.13, 200); setTimeout(()=>playTone(1040, 0.14, 'sine', 0.12), 70); },
+  bomb: () => playTone(140, 0.25, 'sawtooth', 0.15, -90),
+  msg: () => playTone(880, 0.07, 'sine', 0.07, 120),
+  win: () => [523,659,784,1047].forEach((f,i)=>setTimeout(()=>playTone(f,0.18,'triangle',0.14), i*90))
+};
+document.getElementById('muteBtn').onclick = () => {
+  muted = !muted;
+  document.getElementById('muteBtn').textContent = muted ? '🔇' : '🔊';
+};
+
+// ---------- Elementler ----------
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+const hud = document.getElementById('hud');
+const roomBar = document.getElementById('roomBar');
+const roomMeta = document.getElementById('roomMeta');
+const roomList = document.getElementById('roomList');
+const overlay = document.getElementById('overlay');
+const menu = document.getElementById('menu');
+const mpBtn = document.getElementById('mpBtn');
+const mpConfirm = document.getElementById('mpConfirm');
+const mpMenu = document.getElementById('mpMenu');
+const targetPicker = document.getElementById('targetPicker');
+const lobby = document.getElementById('lobby');
+const codeDisplay = document.getElementById('codeDisplay');
+const statusEl = document.getElementById('status');
+const lobbyPlayers = document.getElementById('lobbyPlayers');
+
+const chatWrap = document.getElementById('chatWrap');
+const chatToggle = document.getElementById('chatToggle');
+const chatBox = document.getElementById('chatBox');
+const chatMsgs = document.getElementById('chatMsgs');
+const chatInput = document.getElementById('chatInput');
+const chatSend = document.getElementById('chatSend');
+const unreadDot = document.getElementById('unreadDot');
+
+const COLORS = ['#ff6b6b', '#4dabf7', '#51cf66', '#ffd43b', '#da77f2', '#ff922b', '#20c997', '#f06595'];
+const COLOR_NAMES = ['Kırmızı', 'Mavi', 'Yeşil', 'Sarı', 'Mor', 'Turuncu', 'Turkuaz', 'Pembe'];
+const MODE_NAMES = { orbs: 'Top Kapmaca', reflex: 'Refleks Yarışı', bomb: 'Bomba Kaçış' };
+const MAX_PLAYERS = 5;
+
+let W, H, dpr;
+let peer = null;
+let isHost = false;
+let myId = null;
+let myColorIdx = 0;
+let pendingName = 'Oyuncu';
+let roomCode = null;
+let target = 200;
+let gameMode = 'orbs';
+let gameState = 'menu';
+let players = {};
+let conns = [];
+let items = [];
+let particles = [];
+let myX = 0, myY = 0;
+let dragTargetX = 0, dragTargetY = 0;
+let lastTime = 0;
+let spawnTimer = 0;
+let chatOpen = false;
+
+function resize() {
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth; H = window.innerHeight;
+  cv.width = W * dpr; cv.height = H * dpr;
+  cv.style.width = W + 'px'; cv.style.height = H + 'px';
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  if (myX === 0) { myX = W/2; myY = H/2; dragTargetX = myX; dragTargetY = myY; }
+}
+window.addEventListener('resize', resize);
+resize();
+
+function genCode() { return Math.random().toString(36).substring(2, 6).toUpperCase(); }
+
+function renderRoomBar(list) {
+  if (!roomCode || gameState === 'playing') {
+    roomBar.classList.add('hidden');
+    return;
+  }
+  roomBar.classList.remove('hidden');
+  roomMeta.textContent = `ODA ${roomCode} • ${list.length}/${MAX_PLAYERS}`;
+  roomList.innerHTML = '';
+  list.forEach(p => {
+    const chip = document.createElement('div');
+    chip.className = 'rchip';
+    const dot = document.createElement('span');
+    dot.className = 'dot';
+    dot.style.background = COLORS[p.colorIdx] || '#fff';
+    chip.appendChild(dot);
+    chip.appendChild(document.createTextNode((p.id === 'host' ? '👑 ' : '') + p.name));
+    roomList.appendChild(chip);
+  });
+}
+
+function renderColorSwatches(containerId, onSelect, takenSet = new Set()) {
+  const row = document.getElementById(containerId);
+  row.innerHTML = '';
+  COLORS.forEach((hex, idx) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'colorSwatch' + (idx === myColorIdx ? ' active' : '') + (takenSet.has(idx) ? ' taken' : '');
+    btn.style.background = hex;
+    btn.style.color = hex;
+    btn.title = COLOR_NAMES[idx];
+    btn.onclick = () => {
+      if (takenSet.has(idx)) return;
+      sfx.click();
+      myColorIdx = idx;
+      onSelect(idx);
+      syncAllColorRows();
+    };
+    row.appendChild(btn);
+  });
+}
+
+function getTakenColors() {
+  const taken = new Set();
+  Object.values(players).forEach(p => {
+    if (p.id !== myId) taken.add(p.colorIdx);
+  });
+  return taken;
+}
+
+function syncAllColorRows() {
+  const taken = getTakenColors();
+  renderColorSwatches('localColorRow', () => {}, new Set());
+  renderColorSwatches('mpColorRow', () => {}, new Set());
+  renderColorSwatches('lobbyColorRow', (idx) => {
+    if (players[myId]) players[myId].colorIdx = idx;
+    if (isHost) {
+      broadcastPlayers();
+    } else if (conns[0]) {
+      conns[0].send({ type: 'color', id: myId, colorIdx: idx });
+    }
+    renderRoomBar(Object.values(players));
+    buildHUD();
+  }, taken);
+}
+syncAllColorRows();
+
+function spawnParticles(x, y, color, count=10) {
+  for (let i=0; i<count; i++) {
+    const a = Math.random()*Math.PI*2;
+    const sp = 110 + Math.random()*220;
+    particles.push({ x, y, vx: Math.cos(a)*sp, vy: Math.sin(a)*sp, life: 0.38, color });
+  }
+}
+
+document.querySelectorAll('#localGameGrid .gameCard').forEach(card => {
+  card.onclick = () => {
+    sfx.click();
+    document.querySelectorAll('#localGameGrid .gameCard').forEach(c => c.classList.remove('selected'));
+    card.classList.add('selected');
+    gameMode = card.dataset.mode;
+  };
+});
+document.querySelectorAll('#hostModePicker .gameCard').forEach(card => {
+  card.onclick = () => {
+    if (!isHost) return;
+    sfx.click();
+    document.querySelectorAll('#hostModePicker .gameCard').forEach(c => c.classList.remove('selected'));
+    card.classList.add('selected');
+    gameMode = card.dataset.mode;
+    statusEl.textContent = 'Mod: ' + MODE_NAMES[gameMode] + ' | Hedef: ' + target;
+    conns.forEach(c => c.send({ type: 'mode', mode: gameMode }));
+  };
+});
+
+chatToggle.onclick = () => {
+  chatOpen = !chatOpen;
+  chatBox.classList.toggle('hidden', !chatOpen);
+  if (chatOpen) {
+    unreadDot.classList.add('hidden');
+    chatMsgs.scrollTop = chatMsgs.scrollHeight;
+  }
+};
+function appendChat(name, color, text) {
+  const div = document.createElement('div');
+  div.className = 'cmsg';
+  const b = document.createElement('b');
+  b.style.color = color;
+  b.textContent = name + ':';
+  div.appendChild(b);
+  div.appendChild(document.createTextNode(' ' + text));
+  chatMsgs.appendChild(div);
+  chatMsgs.scrollTop = chatMsgs.scrollHeight;
+  if (!chatOpen) unreadDot.classList.remove('hidden');
+}
+function sendChat() {
+  const txt = chatInput.value.trim();
+  if (!txt || myId === 'local') return;
+  const me = players[myId];
+  const color = me ? COLORS[me.colorIdx] : COLORS[myColorIdx];
+  const name = me ? me.name : 'Ben';
+  const msg = { type: 'chat', name, color, text: txt };
+  appendChat(name, color, txt);
+  if (isHost) {
+    conns.forEach(c => c.send(msg));
+  } else if (conns[0]) {
+    conns[0].send(msg);
+  }
+  chatInput.value = '';
+}
+chatSend.onclick = sendChat;
+chatInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') sendChat();
+});
+
+document.getElementById('start200').onclick = () => startLocal(200);
+document.getElementById('start500').onclick = () => startLocal(500);
+
+function startLocal(t) {
+  initAudio(); sfx.click();
+  target = t;
+  isHost = false;
+  myId = 'local';
+  players = { local: { id: 'local', name: 'SEN', colorIdx: myColorIdx, x: W/2, y: H/2, score: 0 } };
+  items = []; particles = [];
+  gameState = 'playing';
+  mpBtn.classList.add('hidden');
+  chatWrap.classList.add('hidden');
+  roomBar.classList.add('hidden');
+  overlay.classList.add('hidden');
+  myX = W/2; myY = gameMode === 'bomb' ? H - 70 : H/2;
+  dragTargetX = myX; dragTargetY = myY;
+  buildHUD();
+  lastTime = performance.now();
+  spawnTimer = 0;
+  requestAnimationFrame(loop);
+}
+
+mpBtn.onclick = () => {
+  if (gameState === 'menu') {
+    sfx.click();
+    menu.classList.add('hidden');
+    mpConfirm.classList.remove('hidden');
+  }
+};
+document.getElementById('confirmNo').onclick = () => {
+  sfx.click(); mpConfirm.classList.add('hidden'); menu.classList.remove('hidden');
+};
+document.getElementById('confirmYes').onclick = () => {
+  sfx.click(); mpConfirm.classList.add('hidden'); mpMenu.classList.remove('hidden');
+};
+document.getElementById('mpBack').onclick = () => {
+  sfx.click(); mpMenu.classList.add('hidden'); menu.classList.remove('hidden');
+};
+document.getElementById('lobbyBack').onclick = () => location.reload();
+
+document.getElementById('createBtn').onclick = () => {
+  initAudio(); sfx.click();
+  pendingName = document.getElementById('nameInput').value.trim() || 'Oyuncu';
+  mpMenu.classList.add('hidden');
+  targetPicker.classList.remove('hidden');
+};
+document.getElementById('targetCancel').onclick = () => {
+  sfx.click();
+  targetPicker.classList.add('hidden');
+  mpMenu.classList.remove('hidden');
+};
+document.getElementById('pick200').onclick = () => createRoomWithTarget(200);
+document.getElementById('pick500').onclick = () => createRoomWithTarget(500);
+
+function createRoomWithTarget(selectedTarget) {
+  initAudio(); sfx.click();
+  target = selectedTarget;
+  isHost = true;
+  roomCode = genCode();
+  myId = 'host';
+  peer = new Peer('oyun200-' + roomCode, { debug: 0 });
+  peer.on('open', () => {
+    players = { [myId]: { id: myId, name: pendingName, colorIdx: myColorIdx, x: W/2, y: H/2, score: 0 } };
+    targetPicker.classList.add('hidden');
+    showLobby();
+    renderRoomBar(Object.values(players));
+    syncAllColorRows();
+  });
+  peer.on('connection', (conn) => {
+    if (conns.length >= MAX_PLAYERS - 1) { conn.close(); return; }
+    conn.on('open', () => {
+      conns.push(conn);
+      conn.send({ type: 'mode', mode: gameMode });
+    });
+    conn.on('data', (data) => handleData(data, conn));
+    conn.on('close', () => {
+      const id = conn.peerId || conn.peer;
+      delete players[id];
+      conns = conns.filter(c => c !== conn);
+      broadcastPlayers();
+    });
+  });
+  peer.on('error', (err) => alert('Bağlantı hatası: ' + err.type));
+}
+
+document.getElementById('joinBtn').onclick = () => {
+  initAudio(); sfx.click();
+  const name = document.getElementById('nameInput').value.trim() || 'Oyuncu';
+  const code = document.getElementById('joinCode').value.trim().toUpperCase();
+  if (!code) return alert('Kod gir');
+  isHost = false;
+  roomCode = code;
+  myId = 'client-' + Math.random().toString(36).substring(2, 8);
+  peer = new Peer(null, { debug: 0 });
+  peer.on('open', () => {
+    const conn = peer.connect('oyun200-' + code, { metadata: { name } });
+    conn.on('open', () => {
+      conns = [conn];
+      conn.on('data', (data) => handleData(data, conn));
+      conn.on('close', () => { alert('Oda kapandı'); location.reload(); });
+      conn.send({ type: 'hello', name, id: myId, colorIdx: myColorIdx });
+      mpMenu.classList.add('hidden');
+      showLobby();
+      renderRoomBar([{ id: myId, name, colorIdx: myColorIdx }]);
+    });
+    conn.on('error', () => alert('Bağlanamadı, kodu kontrol et'));
+  });
+  peer.on('error', (err) => alert('Bağlantı hatası: ' + err.type));
+};
+
+function showLobby() {
+  lobby.classList.remove('hidden');
+  chatWrap.classList.remove('hidden');
+  codeDisplay.textContent = roomCode;
+  statusEl.textContent = 'Mod: ' + MODE_NAMES[gameMode] + ' | Hedef: ' + target;
+  if (!isHost) {
+    document.getElementById('startBtn').style.display = 'none';
+    document.getElementById('hostModePicker').style.display = 'none';
+  }
+}
+
+function broadcastPlayers() {
+  const list = Object.values(players);
+  if (isHost) conns.forEach(c => c.send({ type: 'players', players: list }));
+  updateLobby(list);
+}
+function updateLobby(list) {
+  lobbyPlayers.textContent = list.length + ' kişi: ' + list.map(p => p.name).join(', ');
+  players = Object.fromEntries(list.map(p => [p.id, p]));
+  if (players[myId]) myColorIdx = players[myId].colorIdx;
+  renderRoomBar(list);
+  syncAllColorRows();
+}
+
+function pickFreeColor(preferred) {
+  const used = new Set(Object.values(players).map(p => p.colorIdx));
+  if (!used.has(preferred)) return preferred;
+  for (let i = 0; i < COLORS.length; i++) if (!used.has(i)) return i;
+  return preferred % COLORS.length;
+}
+
+function handleData(data, conn) {
+  if (data.type === 'hello' && isHost) {
+    const id = data.id;
+    const colorIdx = pickFreeColor(data.colorIdx ?? Object.keys(players).length);
+    players[id] = { id, name: data.name, colorIdx, x: W/2, y: H/2, score: 0 };
+    conn.peerId = id;
+    broadcastPlayers();
+    appendChat('Sistem', COLORS[colorIdx], data.name + ' odaya katıldı.');
+  }
+  else if (data.type === 'color' && isHost) {
+    const id = data.id || conn.peerId;
+    if (players[id]) {
+      players[id].colorIdx = pickFreeColor(data.colorIdx);
+      broadcastPlayers();
+    }
+  }
+  else if (data.type === 'players' && !isHost) {
+    updateLobby(data.players);
+  }
+  else if (data.type === 'mode' && !isHost) {
+    gameMode = data.mode;
+    statusEl.textContent = 'Mod: ' + MODE_NAMES[gameMode];
+  }
+  else if (data.type === 'chat') {
+    sfx.msg();
+    appendChat(data.name, data.color, data.text);
+    if (isHost) conns.forEach(c => { if (c !== conn) c.send(data); });
+  }
+  else if (data.type === 'start' && !isHost) {
+    target = data.target;
+    gameMode = data.mode;
+    startPlaying(data.positions);
+  }
+  else if (data.type === 'move' && isHost) {
+    const id = conn.peerId || conn.peer;
+    if (players[id]) { players[id].x = data.x; players[id].y = data.y; }
+    conns.forEach(c => { if (c !== conn) c.send({ type: 'move', id, x: data.x, y: data.y }); });
+  }
+  else if (data.type === 'move' && !isHost) {
+    if (players[data.id]) { players[data.id].x = data.x; players[data.id].y = data.y; }
+  }
+  else if (data.type === 'items' && !isHost) {
+    items = data.items;
+  }
+  else if (data.type === 'itemHit' && isHost) {
+    const idx = items.findIndex(o => o.id === data.itemId);
+    if (idx === -1) return;
+    const it = items[idx];
+    items.splice(idx, 1);
+    const id = conn.peerId || conn.peer;
+    if (players[id]) players[id].score = Math.max(0, players[id].score + it.value);
+    conns.forEach(c => c.send({ type: 'itemRemoved', itemId: data.itemId }));
+    broadcastScores();
+    const p = players[id];
+    if (p && p.score >= target) endGame(p);
+  }
+  else if (data.type === 'itemRemoved') {
+    items = items.filter(o => o.id !== data.itemId);
+  }
+  else if (data.type === 'scores' && !isHost) {
+    for (const id in data.scores) if (players[id]) players[id].score = data.scores[id];
+    updateHUD();
+  }
+  else if (data.type === 'winner') {
+    endGame(data.winner);
+  }
+}
+
+function broadcastScores() {
+  if (!isHost) return;
+  const scores = {};
+  for (const id in players) scores[id] = players[id].score;
+  conns.forEach(c => c.send({ type: 'scores', scores }));
+  updateHUD();
+}
+
+document.getElementById('startBtn').onclick = () => {
+  if (!isHost) return;
+  sfx.click();
+  const list = Object.values(players);
+  const positions = {};
+  list.forEach((p, i) => {
+    const ang = (i / Math.max(list.length,1)) * Math.PI * 2 - Math.PI/2;
+    p.x = gameMode === 'bomb' ? W * (0.2 + 0.6 * (i + 0.5) / list.length) : W/2 + Math.cos(ang) * W * 0.2;
+    p.y = gameMode === 'bomb' ? H - 70 : H/2 + Math.sin(ang) * H * 0.2;
+    positions[p.id] = { x: p.x, y: p.y };
+  });
+  conns.forEach(c => c.send({ type: 'start', target, mode: gameMode, positions }));
+  startPlaying(positions);
+};
+
+function startPlaying(positions) {
+  gameState = 'playing';
+  lobby.classList.add('hidden');
+  menu.classList.add('hidden');
+  targetPicker.classList.add('hidden');
+  mpBtn.classList.add('hidden');
+  roomBar.classList.add('hidden');
+  overlay.classList.add('hidden');
+  items = []; particles = [];
+  for (const id in positions) {
+    if (players[id]) { players[id].x = positions[id].x; players[id].y = positions[id].y; }
+  }
+  if (players[myId]) { myX = players[myId].x; myY = players[myId].y; dragTargetX = myX; dragTargetY = myY; }
+  buildHUD();
+  lastTime = performance.now();
+  spawnTimer = 0;
+  requestAnimationFrame(loop);
+}
+
+function endGame(winner) {
+  if (gameState === 'winner') return;
+  gameState = 'winner';
+  sfx.win();
+  const w = players[winner.id];
+  overlay.classList.remove('hidden');
+  overlay.innerHTML = '<h1>🏆</h1><div style="color:' + (w ? COLORS[w.colorIdx] : '#ffd43b') + '; font-size:24px; font-weight:900; margin-bottom:10px;">' + winner.name + ' KAZANDI!</div><p>' + MODE_NAMES[gameMode] + ' — ' + winner.score + ' puan!</p><button class="btn primary" onclick="location.reload()">TEKRAR OYNA</button>';
+  if (isHost) conns.forEach(c => c.send({ type: 'winner', winner }));
+}
+
+function buildHUD() {
+  hud.innerHTML = '';
+  Object.values(players).forEach(p => {
+    const c = COLORS[p.colorIdx] || '#fff';
+    const card = document.createElement('div');
+    card.className = 'pcard';
+    card.style.borderColor = c;
+    card.innerHTML = '<div class="name" style="color:' + c + '">' + p.name + '</div><div class="score" id="sc-' + p.id + '">' + (p.score||0) + '</div>';
+    hud.appendChild(card);
+  });
+}
+function updateHUD() {
+  Object.values(players).forEach(p => {
+    const el = document.getElementById('sc-' + p.id);
+    if (el) el.textContent = p.score;
+  });
+}
+
+function loop(t) {
+  if (gameState !== 'playing') return;
+  const dt = Math.min((t - lastTime)/1000, 0.05);
+  lastTime = t;
+  update(dt);
+  draw();
+  requestAnimationFrame(loop);
+}
+
+function spawnItem() {
+  const id = Math.random().toString(36).substring(2, 9);
+  if (gameMode === 'orbs') {
+    const gold = Math.random() < 0.22;
+    items.push({ id, kind: gold ? 'gold' : 'orb', x: Math.random()*0.9+0.05, y: Math.random()*0.8+0.1, value: gold ? 20 : 10, pulse: Math.random()*6 });
+  } else if (gameMode === 'reflex') {
+    items = [{ id, kind: 'target', x: Math.random()*0.8+0.1, y: Math.random()*0.65+0.18, value: 25, pulse: 0 }];
+  } else if (gameMode === 'bomb') {
+    const isBomb = Math.random() < 0.45;
+    items.push({ id, kind: isBomb ? 'bomb' : 'star', x: Math.random()*0.9+0.05, y: -0.05, vy: 0.58 + Math.random()*0.40, value: isBomb ? -20 : 15, pulse: 0 });
+  }
+}
+
+function handleHit(it, ox, oy) {
+  if (it.kind === 'bomb') { sfx.bomb(); spawnParticles(ox, oy, '#ff6b6b', 14); }
+  else if (it.kind === 'gold' || it.kind === 'star' || it.kind === 'target') { sfx.gold(); spawnParticles(ox, oy, '#ffd43b', 12); }
+  else { sfx.orb(); spawnParticles(ox, oy, '#e8e8f0', 8); }
+
+  if (myId === 'local') {
+    const p = players[myId];
+    p.score = Math.max(0, p.score + it.value);
+    updateHUD();
+    if (p.score >= target) endGame(p);
+  } else if (isHost) {
+    const p = players[myId];
+    if (p) { p.score = Math.max(0, p.score + it.value); broadcastScores(); if (p.score >= target) endGame(p); }
+    conns.forEach(c => c.send({ type: 'itemRemoved', itemId: it.id }));
+  } else if (conns[0]) {
+    conns[0].send({ type: 'itemHit', itemId: it.id });
+  }
+}
+
+function update(dt) {
+  if (isHost || myId === 'local') {
+    spawnTimer += dt;
+    const rate = gameMode === 'reflex' ? 0.78 : (gameMode === 'bomb' ? 0.30 : 0.28);
+    const maxItems = gameMode === 'reflex' ? 1 : (gameMode === 'bomb' ? 22 : 18);
+    if (spawnTimer > rate && items.length < maxItems) {
+      spawnTimer = 0;
+      spawnItem();
+    }
+    if (gameMode === 'bomb') {
+      for (let i=items.length-1; i>=0; i--) {
+        items[i].y += items[i].vy * dt;
+        if (items[i].y > 1.08) items.splice(i, 1);
+      }
+    }
+    if (isHost) conns.forEach(c => c.send({ type: 'items', items }));
+  }
+
+  if (gameMode !== 'reflex') {
+    const dx = dragTargetX - myX, dy = dragTargetY - myY;
+    const d = Math.hypot(dx, dy);
+    if (d > 1) {
+      const sp = 1120 * dt;
+      const mv = Math.min(sp, d);
+      myX += dx/d * mv; myY += dy/d * mv;
+    }
+    myX = Math.max(26, Math.min(W-26, myX));
+    myY = gameMode === 'bomb' ? Math.max(H - 130, Math.min(H - 36, myY)) : Math.max(76, Math.min(H-26, myY));
+    if (players[myId]) { players[myId].x = myX; players[myId].y = myY; }
+    if (isHost) conns.forEach(c => c.send({ type: 'move', id: myId, x: myX, y: myY }));
+    else if (conns[0] && myId !== 'local') conns[0].send({ type: 'move', x: myX, y: myY });
+  }
+
+  for (let i=items.length-1; i>=0; i--) {
+    const it = items[i];
+    it.pulse = (it.pulse || 0) + dt * 7;
+    if (gameMode === 'reflex') continue;
+    const ox = it.x * W;
+    const oy = gameMode === 'bomb' ? it.y * H : 80 + it.y * (H - 150);
+    if (Math.hypot(myX - ox, myY - oy) < 26 + 18) {
+      items.splice(i, 1);
+      handleHit(it, ox, oy);
+    }
+  }
+
+  for (let i=particles.length-1; i>=0; i--) {
+    const pt = particles[i];
+    pt.x += pt.vx * dt; pt.y += pt.vy * dt; pt.life -= dt;
+    if (pt.life <= 0) particles.splice(i, 1);
+  }
+}
+
+function pointerDown(e) {
+  if (gameState !== 'playing') return;
+  initAudio();
+  const rect = cv.getBoundingClientRect();
+  const t = e.touches ? e.touches[0] : e;
+  const px = t.clientX - rect.left, py = t.clientY - rect.top;
+  if (gameMode === 'reflex') {
+    for (let i=items.length-1; i>=0; i--) {
+      const it = items[i];
+      const ox = it.x * W, oy = 80 + it.y * (H - 150);
+      if (Math.hypot(px - ox, py - oy) < 42) {
+        items.splice(i, 1);
+        handleHit(it, ox, oy);
+        break;
+      }
+    }
+    return;
+  }
+  dragTargetX = px; dragTargetY = py;
+}
+function pointerMove(e) {
+  if (gameState !== 'playing' || gameMode === 'reflex') return;
+  const rect = cv.getBoundingClientRect();
+  const t = e.touches ? e.touches[0] : e;
+  dragTargetX = t.clientX - rect.left;
+  dragTargetY = t.clientY - rect.top;
+}
+cv.addEventListener('touchstart', pointerDown, {passive:true});
+cv.addEventListener('touchmove', pointerMove, {passive:true});
+cv.addEventListener('mousedown', pointerDown);
+cv.addEventListener('mousemove', pointerMove);
+
+function draw() {
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, '#12122a'); g.addColorStop(1, '#1a1a3a');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = 'rgba(255,255,255,0.03)';
+  for (let x=0; x<W; x+=40){ ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,H); ctx.stroke(); }
+  for (let y=0; y<H; y+=40){ ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(W,y); ctx.stroke(); }
+
+  items.forEach(it => {
+    const ox = it.x * W;
+    const oy = gameMode === 'bomb' ? it.y * H : 80 + it.y * (H - 150);
+    const pulse = 1 + Math.sin(it.pulse||0)*0.12;
+    if (it.kind === 'gold') {
+      ctx.shadowBlur = 20; ctx.shadowColor = '#ffd43b'; ctx.fillStyle = '#ffd43b';
+      ctx.beginPath(); ctx.arc(ox, oy, 16*pulse, 0, Math.PI*2); ctx.fill(); ctx.shadowBlur = 0;
+    } else if (it.kind === 'orb') {
+      ctx.shadowBlur = 10; ctx.shadowColor = '#ccc'; ctx.fillStyle = '#e8e8f0';
+      ctx.beginPath(); ctx.arc(ox, oy, 12*pulse, 0, Math.PI*2); ctx.fill(); ctx.shadowBlur = 0;
+    } else if (it.kind === 'target') {
+      ctx.shadowBlur = 22; ctx.shadowColor = '#ff6b6b'; ctx.fillStyle = '#ff6b6b';
+      ctx.beginPath(); ctx.arc(ox, oy, 30*pulse, 0, Math.PI*2); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(ox, oy, 18*pulse, 0, Math.PI*2); ctx.fill();
+      ctx.fillStyle = '#ff6b6b'; ctx.beginPath(); ctx.arc(ox, oy, 8*pulse, 0, Math.PI*2); ctx.fill();
+      ctx.shadowBlur = 0;
+    } else if (it.kind === 'bomb') {
+      ctx.font = '28px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('💣', ox, oy);
+    } else if (it.kind === 'star') {
+      ctx.font = '26px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('⭐', ox, oy);
+    }
+  });
+
+  if (gameMode !== 'reflex') {
+    Object.values(players).forEach(p => {
+      const c = COLORS[p.colorIdx] || '#fff';
+      ctx.shadowColor = c; ctx.shadowBlur = 18;
+      ctx.fillStyle = c;
+      ctx.beginPath(); ctx.arc(p.x, p.y, 26, 0, Math.PI*2); ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = 'rgba(255,255,255,0.35)';
+      ctx.beginPath(); ctx.arc(p.x-8, p.y-8, 9, 0, Math.PI*2); ctx.fill();
+    });
+  }
+
+  particles.forEach(pt => {
+    ctx.globalAlpha = Math.max(0, pt.life * 2.4);
+    ctx.fillStyle = pt.color;
+    ctx.beginPath(); ctx.arc(pt.x, pt.y, 4, 0, Math.PI*2); ctx.fill();
+  });
+  ctx.globalAlpha = 1;
+}
+</script>
+</body>
+</html>
